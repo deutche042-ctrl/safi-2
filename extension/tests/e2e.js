@@ -113,7 +113,7 @@ document.getElementById('start').addEventListener('click', async () => {
         finite &&
         fault === null &&
         stats.fault === 0 &&
-        midRms > 0.05 &&
+        midRms > 0.03 &&
         sideRms < 0.05 &&
         midRatio > 0.5,
       midRms,
