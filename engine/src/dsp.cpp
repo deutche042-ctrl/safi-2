@@ -756,6 +756,11 @@ void process_hop(safi_dsp* dsp) {
       const float vocal_floor =
           1.60f * vocal_gate * vocal_gate * (0.30f + 0.70f * harm) * band;
       target = std::fmax(target, vocal_floor);
+      /* Confident music-only hops: follow GTCRN tightly. This is the extra
+         10-15 dB that a vocal-preserving mask cannot spend on music. */
+      if (vocal_gate < 0.30f) {
+        target = std::fmin(target, std::fmax(gt * 0.55f, 0.002f));
+      }
       target = safi::clampf(target, 0.002f, 0.98f);
     } else {
       if (b > safi::kEps) {
