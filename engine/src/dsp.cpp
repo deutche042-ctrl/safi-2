@@ -754,7 +754,7 @@ void process_hop(safi_dsp* dsp) {
          the frame gate says a voice is present. Music-only hops have a low
          gate and are unaffected. */
       const float vocal_floor =
-          1.25f * vocal_gate * (0.30f + 0.70f * harm) * band;
+          1.60f * vocal_gate * vocal_gate * (0.30f + 0.70f * harm) * band;
       target = std::fmax(target, vocal_floor);
       target = safi::clampf(target, 0.002f, 0.98f);
     } else {
