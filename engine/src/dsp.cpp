@@ -110,6 +110,12 @@ struct safi_dsp {
   float* debug_gtcrn48 = nullptr;
 
   int32_t profile = SAFI_PROFILE_BALANCED;
+  float mask_floor = 0.02f;
+  float music_ceiling = 0.10f;
+  float sub_bass_ceiling = 0.05f;
+  float tonal_ceiling = 0.16f;
+  float vocal_floor_scale = 1.60f;
+  float expo_scale = 0.85f;
   float mod_weight = 0.35f;
   float gate_floor = 0.22f;
   float side_scale = 1.0f;
@@ -158,15 +164,27 @@ void apply_profile(safi_dsp* dsp, int32_t profile) {
   switch (profile) {
     case SAFI_PROFILE_STRONG_MUSIC:
       dsp->mod_weight = 0.18f;   /* speech guard floor */
-      dsp->gate_floor = 0.03f;
-      dsp->side_scale = 0.90f;
+      dsp->gate_floor = 0.02f;
+      dsp->side_scale = 0.80f;
       dsp->music_scale = 1.05f;  /* gamma scale */
+      dsp->mask_floor = 0.003f;
+      dsp->music_ceiling = 0.012f;
+      dsp->sub_bass_ceiling = 0.008f;
+      dsp->tonal_ceiling = 0.08f;
+      dsp->vocal_floor_scale = 1.20f;
+      dsp->expo_scale = 1.00f;
       break;
     case SAFI_PROFILE_NATURAL:
       dsp->mod_weight = 0.42f;
-      dsp->gate_floor = 0.08f;
+      dsp->gate_floor = 0.10f;
       dsp->side_scale = 1.10f;
       dsp->music_scale = 0.70f;
+      dsp->mask_floor = 0.08f;
+      dsp->music_ceiling = 0.60f;
+      dsp->sub_bass_ceiling = 0.30f;
+      dsp->tonal_ceiling = 0.40f;
+      dsp->vocal_floor_scale = 2.20f;
+      dsp->expo_scale = 0.55f;
       break;
     case SAFI_PROFILE_BALANCED:
     default:
@@ -175,6 +193,12 @@ void apply_profile(safi_dsp* dsp, int32_t profile) {
       dsp->gate_floor = 0.05f;
       dsp->side_scale = 1.0f;
       dsp->music_scale = 0.90f;
+      dsp->mask_floor = 0.01f;
+      dsp->music_ceiling = 0.050f;
+      dsp->sub_bass_ceiling = 0.025f;
+      dsp->tonal_ceiling = 0.16f;
+      dsp->vocal_floor_scale = 1.60f;
+      dsp->expo_scale = 0.85f;
       break;
   }
   dsp->profile = profile;
@@ -763,24 +787,41 @@ void process_hop(safi_dsp* dsp) {
       }
       const float p =
           1.0f / (1.0f + std::exp(-safi::clampf(z, -30.0f, 30.0f)));
-      const float expo = 0.85f * (1.0f - vocal_gate);
+      const float expo = dsp->expo_scale * (1.0f - vocal_gate);
       target = p * std::pow(std::fmax(gt, 1e-4f), expo);
       /* Voice-protection floor: wide/uncentered singing (e.g. ad-libs) can
          have a low center mask, so protect harmonic vocal-band energy whenever
          the frame gate says a voice is present. Music-only hops have a low
          gate and are unaffected. */
       const float vocal_floor =
-          1.60f * vocal_gate * vocal_gate * (0.30f + 0.70f * harm) * band;
+          dsp->vocal_floor_scale * vocal_gate * vocal_gate *
+          (0.30f + 0.70f * harm) * band;
       target = std::fmax(target, vocal_floor);
-      if (tonal_music) {
-        target = std::fmin(target, 0.16f);
-      }
-      /* Confident music-only hops: follow GTCRN tightly. This is the extra
-         10-15 dB that a vocal-preserving mask cannot spend on music. */
+      /* Confident music-only hops: follow GTCRN tightly. This must run before
+         the hard music override, otherwise it would raise the mask again. */
       if (vocal_gate < 0.35f) {
-        target = std::fmax(gt * 0.20f, 0.002f);
+        target = std::fmax(gt * 0.20f, dsp->mask_floor);
       }
-      target = safi::clampf(target, 0.002f, 0.98f);
+
+      /* Hard music override. A confident music detector with weak speech
+         modulation must not be held above the old 0.65 floor. This removes
+         centered bass/synth beds that a vocal-only mask would preserve. */
+      if (dsp->music_prob > 0.60f) {
+        target = std::fmin(target, dsp->music_ceiling);
+      }
+      /* Sub-bass and kick are almost never voice. */
+      if (hz < 110.0f && dsp->music_prob > 0.60f) {
+        target = std::fmin(target, dsp->sub_bass_ceiling);
+      }
+      /* Outside the primary formant band, suppress when there is no speech
+         modulation; this catches high synths/hats that leak through mid. */
+      if (dsp->music_prob > 0.60f && (hz < 300.0f || hz > 3500.0f)) {
+        target = std::fmin(target, dsp->music_ceiling);
+      }
+      if (tonal_music) {
+        target = std::fmin(target, dsp->tonal_ceiling);
+      }
+      target = safi::clampf(target, dsp->mask_floor, 0.98f);
     } else {
       if (b > safi::kEps) {
         const float gb = gamma * b;
@@ -848,7 +889,7 @@ void process_hop(safi_dsp* dsp) {
       side_target *= 0.3f;
     }
     const float side_floor =
-        preserve <= 0.0f ? 0.002f : dsp->gate_floor;
+        preserve <= 0.0f ? dsp->mask_floor : dsp->gate_floor;
     if (side_target < side_floor) {
       side_target = side_floor;
     }
@@ -1102,6 +1143,7 @@ safi_dsp_t* safi_dsp_create(int32_t sample_rate, int32_t channels) {
   }
   dsp->music_coeff = safi::one_pole_coeff(hop_seconds, 0.080f);
   dsp->dc_coeff = safi::dc_blocker_coeff(static_cast<float>(sample_rate), 90.0f);
+  apply_profile(dsp, SAFI_PROFILE_BALANCED);
 
   reset_state(dsp);
   return dsp;
