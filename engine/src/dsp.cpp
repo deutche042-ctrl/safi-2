@@ -446,8 +446,6 @@ void process_hop(safi_dsp* dsp) {
   float harmonic_energy = 0.0f;
   float bed_energy = 0.0f;
   for (int k = 0; k < bins; ++k) {
-    const float hz =
-        static_cast<float>(k) * sample_rate / static_cast<float>(safi::kFftSize);
     const float mag2 = dsp->mag_mid[k] * dsp->mag_mid[k];
     modulation_energy += dsp->mod_mask[k] * mag2;
     side_energy += dsp->mag_side[k] * dsp->mag_side[k];
