@@ -1,4 +1,4 @@
-/* Extension-page harness: center speech-like tone + hard-panned side tone run
+/* Extension-page harness: center real speech + hard-panned side tone run
  * through the real worklet -> SAB -> worker -> WASM pipeline. Separation is
  * measured by meters inside the worklet (audio-thread, time-aligned). */
 import { createPipeline } from '../shared/pipeline.js';
@@ -19,35 +19,17 @@ document.getElementById('start').addEventListener('click', async () => {
 
     const merger = audioContext.createChannelMerger(2);
 
-    const centerOsc = audioContext.createOscillator();
-    centerOsc.type = 'sine';
-    centerOsc.frequency.value = 440;
-    const centerHarmonic2 = audioContext.createOscillator();
-    centerHarmonic2.type = 'sine';
-    centerHarmonic2.frequency.value = 660;
-    const harmonicGain2 = audioContext.createGain();
-    harmonicGain2.gain.value = 0.4;
-    const centerHarmonic3 = audioContext.createOscillator();
-    centerHarmonic3.type = 'sine';
-    centerHarmonic3.frequency.value = 880;
-    const harmonicGain3 = audioContext.createGain();
-    harmonicGain3.gain.value = 0.5;
+    /* Real speech (short Quran recitation excerpt). A pure tone is treated as
+       noise by the speech enhancer, so the liveness/preservation test uses a
+       real voice instead. */
+    const speechResponse = await fetch('speech.wav');
+    const speechBuffer = await audioContext.decodeAudioData(await speechResponse.arrayBuffer());
+    const speech = audioContext.createBufferSource();
+    speech.buffer = speechBuffer;
+    speech.loop = true;
     const centerEnvelope = audioContext.createGain();
-    centerEnvelope.gain.value = 0.0;
-    /* Speech-like gate: 200 ms bursts with pauses, so the long-term median
-       (the music-bed estimate) stays low and speech is preserved. */
-    {
-      const start = audioContext.currentTime;
-      for (let t = 0; t < 16; t += 0.5) {
-        centerEnvelope.gain.setValueAtTime(0.6, start + t);
-        centerEnvelope.gain.setValueAtTime(0.0, start + t + 0.2);
-      }
-    }
-    centerHarmonic2.connect(harmonicGain2);
-    centerHarmonic3.connect(harmonicGain3);
-    harmonicGain2.connect(centerEnvelope);
-    harmonicGain3.connect(centerEnvelope);
-    centerOsc.connect(centerEnvelope);
+    centerEnvelope.gain.value = 0.9;
+    speech.connect(centerEnvelope);
     centerEnvelope.connect(merger, 0, 0);
     centerEnvelope.connect(merger, 0, 1);
 
@@ -63,11 +45,9 @@ document.getElementById('start').addEventListener('click', async () => {
     sideGain.connect(inverter);
     inverter.connect(merger, 0, 1);
 
-    centerOsc.start();
-    centerHarmonic2.start();
-    centerHarmonic3.start();
+    speech.start();
     sideOsc.start();
-    nodes.push(centerOsc, centerHarmonic2, centerHarmonic3, sideOsc);
+    nodes.push(speech, sideOsc);
 
     pipeline = await createPipeline({
       audioContext,

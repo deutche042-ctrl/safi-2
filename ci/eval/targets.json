@@ -1,25 +1,25 @@
 {
   "schema": 1,
-  "note": "Objective goals for WP2. `goals` are the target we push toward and report; `tol` is the no-regression tolerance enforced by the `quality` job against ci/eval/baseline.json.",
+  "note": "Objective goals for the real-audio quality gate (ci/eval/real). `goals` are the target we push toward; `hard` is enforced by the quality job. Music suppression is measured on real instrumentals, speech preservation on real vocal stems and real mixtures.",
   "goals": {
-    "music_suppression_db": 12,
-    "speech_delta_db_abs_max": 3,
-    "holes_max": 0.1,
-    "clicks_per_s_max": 2
+    "music_suppression_db": 18,
+    "speech_delta_db_abs_max": 2.5,
+    "holes_max": 0.08,
+    "clicks_per_s_max": 1
   },
   "hard": {
-    "music_suppression_db_min": 7.0,
-    "speech_abs_delta_db_max": 3.0,
+    "music_suppression_db_min": 12,
+    "speech_abs_delta_db_max": 3,
     "holes_max": 0.15,
-    "clicks_per_s_max": 2.0
+    "clicks_per_s_max": 2
   },
   "tol": {
-    "music_suppression_db": 0.5,
-    "sir_lite_db": 0.5,
-    "sdr_lite_db": 0.5,
-    "speech_delta_db_abs": 1,
+    "music_suppression_db": 1,
+    "sir_lite_db": 1,
+    "sdr_lite_db": 1,
+    "speech_delta_db_abs": 0.5,
     "speech_delta_db_spread": 1,
-    "holes": 0.05,
-    "clicks_per_s": 1
+    "holes": 0.03,
+    "clicks_per_s": 0.5
   }
 }

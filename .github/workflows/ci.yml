@@ -407,8 +407,9 @@ jobs:
           path: |
             ci/eval/out/metrics.json
             ci/eval/out/corpus.json
-            ci/eval/out/**/mix.wav
-            ci/eval/out/**/wet.wav
+            ci/eval/out/real_song_hydrogen/wet.wav
+            ci/eval/out/real_song_lithium/wet.wav
+            ci/eval/out/real_quran/wet.wav
             ci/eval/out/**/spectrogram.png
           if-no-files-found: warn
 

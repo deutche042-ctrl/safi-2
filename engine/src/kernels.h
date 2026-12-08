@@ -218,6 +218,25 @@ inline float center_mask(float pan, float coherence, float phase) noexcept {
   return std::exp(-p * p) * std::pow(c, kGamma) * std::pow(phase_term, kEta);
 }
 
+/* Vocal band prior used by the compact Q-VOCAL mask (0..1). */
+inline float vocal_band_prior(float hz) noexcept {
+  constexpr float kPoints[9] = {0.0f, 80.0f, 150.0f, 300.0f, 3400.0f,
+                                5000.0f, 8000.0f, 12000.0f, 24000.0f};
+  constexpr float kValues[9] = {0.25f, 0.70f, 0.95f, 1.0f, 1.0f,
+                                0.90f, 0.75f, 0.45f, 0.20f};
+  if (hz <= kPoints[0]) {
+    return kValues[0];
+  }
+  for (int i = 1; i < 9; ++i) {
+    if (hz <= kPoints[i]) {
+      const float span = kPoints[i] - kPoints[i - 1];
+      const float t = span > 0.0f ? (hz - kPoints[i - 1]) / span : 0.0f;
+      return kValues[i - 1] + t * (kValues[i] - kValues[i - 1]);
+    }
+  }
+  return kValues[8];
+}
+
 /* Side attenuation by band (docs/06-dsp-chain.md). */
 inline float side_gain(float hz) noexcept {
   struct Point {
