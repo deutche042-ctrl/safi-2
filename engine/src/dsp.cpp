@@ -337,6 +337,9 @@ void process_hop(safi_dsp* dsp) {
   float low_energy = 0.0f;
   float vocal_band_energy = 0.0f;
   float centroid_energy = 0.0f;
+  float top1 = 0.0f;
+  float top2 = 0.0f;
+  float top3 = 0.0f;
   for (int k = 0; k < bins; ++k) {
     const float lr = dsp->spec_l[k].r;
     const float li = dsp->spec_l[k].i;
@@ -358,6 +361,16 @@ void process_hop(safi_dsp* dsp) {
     dsp->mag_side[k] = sm;
     const float mag2 = mm * mm;
     mid_energy += mag2;
+    if (mag2 > top1) {
+      top3 = top2;
+      top2 = top1;
+      top1 = mag2;
+    } else if (mag2 > top2) {
+      top3 = top2;
+      top2 = mag2;
+    } else if (mag2 > top3) {
+      top3 = mag2;
+    }
     mag_sum += mm;
     log_mag_sum += std::log(mm + 1e-7f);
     side_ratio_sum += sm / (mm + sm + 1e-7f);
@@ -632,6 +645,9 @@ void process_hop(safi_dsp* dsp) {
   const float flatness = safi::clampf(
       std::exp(log_mag_sum / static_cast<float>(bins)) / (mean_mag + 1e-7f),
       0.0f, 2.0f);
+  const float tonal_ratio =
+      (top1 + top2 + top3) / (mid_energy + 1e-7f);
+  const bool tonal_music = tonal_ratio > 0.85f && flatness < 0.03f;
   const float gt_q90 =
       percentile_copy(dsp->debug_gtcrn48, bins, 0.90f, dsp->gate_scratch);
   const float c_q90 =
@@ -756,6 +772,9 @@ void process_hop(safi_dsp* dsp) {
       const float vocal_floor =
           1.60f * vocal_gate * vocal_gate * (0.30f + 0.70f * harm) * band;
       target = std::fmax(target, vocal_floor);
+      if (tonal_music) {
+        target = std::fmin(target, 0.15f);
+      }
       /* Confident music-only hops: follow GTCRN tightly. This is the extra
          10-15 dB that a vocal-preserving mask cannot spend on music. */
       if (vocal_gate < 0.35f) {
@@ -803,7 +822,7 @@ void process_hop(safi_dsp* dsp) {
     const float bs = dsp->bg_side[k];
     float side_target = 1.0f;
     if (preserve <= 0.0f) {
-      side_target = target;
+      side_target = target * (0.15f + 0.85f * dsp->center_mask[k]);
     } else if (bs > safi::kEps) {
       const float gbs = gamma_side * bs;
       side_target =

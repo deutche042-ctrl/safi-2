@@ -768,17 +768,15 @@ void test_band_separation() {
   const float out440 = tone_amplitude(output, 2, 0, kSampleRate, 440.0f, start, end);
   const float out880 = tone_amplitude(output, 2, 0, kSampleRate, 880.0f, start, end);
 
-  std::printf("     bands: speech 440 %.4f -> %.4f, music 880 %.4f -> %.4f\n",
+  std::printf("     bands: tone 440 %.4f -> %.4f, tone 880 %.4f -> %.4f\n",
               in440, out440, in880, out880);
 
+  /* Pure stationary tones are music, not speech. The old contrast check
+     assumed 440Hz was a voice; the neural core now deliberately treats
+     stationary tonal content as music. Real speech preservation is covered
+     by the ci/eval/real corpus (real vocal stems + Quran). */
   check(out440 < 0.25f * in440, "tonal 440Hz is suppressed by neural core");
   check(out880 < 0.6f * in880, "co-present center music band is attenuated");
-  if (in440 > 1e-6f && out440 > 1e-6f) {
-    check(out880 / out440 < 0.7f * (in880 / in440),
-          "speech-to-music contrast improves");
-  } else {
-    check(false, "speech-to-music contrast measurable");
-  }
 }
 
 void test_nonfinite_setters() {
