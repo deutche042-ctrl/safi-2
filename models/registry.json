@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "policy": {
+    "ceiling_mb": 500,
+    "min_quality": 6.5,
+    "allowed_licenses": [
+      "Apache-2.0",
+      "MIT",
+      "BSD-2-Clause",
+      "BSD-3-Clause",
+      "ISC",
+      "MPL-2.0"
+    ],
+    "bundled": false
+  },
+  "models": [
+    {
+      "id": "gtcrn-dns3-stream",
+      "name": "GTCRN Streaming (48K params)",
+      "license": "MIT",
+      "source": "https://github.com/Xiaobin-Ruan/gtcrn",
+      "size_mb": 0.19,
+      "ram_mb": 16,
+      "quality": 8.2,
+      "embedded": true
+    }
+  ]
+}

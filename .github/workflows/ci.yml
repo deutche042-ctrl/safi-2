@@ -1,0 +1,531 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Tag to publish as a GitHub Release (empty = build only)"
+        required: false
+        default: ""
+      soak_minutes:
+        description: "Total soak minutes, split over 2 runners (0 = skip, max 720)"
+        required: false
+        default: "0"
+
+permissions:
+  contents: read
+
+concurrency:
+  # Soak and release dispatches on main must not cancel each other.
+  group: ci-${{ github.ref }}-${{ inputs.release_tag || 'none' }}-${{ inputs.soak_minutes || 'none' }}
+  cancel-in-progress: true
+
+env:
+  EM_VERSION: "5.0.1"
+
+jobs:
+  native:
+    name: native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build g++ clang-tidy
+
+      - name: Configure (Debug, ASan/UBSan)
+        run: >
+          cmake -S engine -B build-native -G Ninja
+          -DCMAKE_BUILD_TYPE=Debug
+          -DSAFI_SANITIZE=ON
+          -DSAFI_WERROR=ON
+
+      - name: Build
+        run: cmake --build build-native --parallel
+
+      - name: Unit tests
+        run: ctest --test-dir build-native --output-on-failure
+
+      - name: clang-tidy (analyzer)
+        run: >
+          clang-tidy -p build-native
+          -checks='-*,clang-analyzer-*'
+          -header-filter='engine/(include|src)/.*'
+          engine/src/dsp.cpp engine/src/fft_selftest.cpp
+
+  wasm:
+    name: wasm
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Setup Emscripten
+        uses: emscripten-core/setup-emsdk@667eb33f24e84e7f362c16d8d7fff0629a73e15e
+        with:
+          version: ${{ env.EM_VERSION }}
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "20"
+
+      - name: Verify toolchain
+        run: |
+          emcc --version
+          node --version
+
+      - name: Configure
+        run: >
+          emcmake cmake -S engine -B build-wasm -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DSAFI_WERROR=ON
+
+      - name: Build WASM
+        run: cmake --build build-wasm --parallel
+
+      - name: Smoke test (unoptimized)
+        run: node engine/tests/wasm_smoke.mjs build-wasm/safi_dsp.mjs
+
+      - name: wasm-opt -O3
+        run: |
+          WASM_OPT="${EMSDK:-$HOME/emsdk}/upstream/bin/wasm-opt"
+          if [ ! -x "$WASM_OPT" ]; then WASM_OPT="$(command -v wasm-opt)"; fi
+          "$WASM_OPT" --all-features -O3 build-wasm/safi_dsp.wasm -o build-wasm/safi_dsp.opt.wasm
+          mv build-wasm/safi_dsp.opt.wasm build-wasm/safi_dsp.wasm
+
+      - name: Smoke test (optimized)
+        run: node engine/tests/wasm_smoke.mjs build-wasm/safi_dsp.mjs
+
+      - name: WASM size budget (50 MB)
+        run: |
+          BYTES=$(stat -c%s build-wasm/safi_dsp.wasm)
+          echo "safi_dsp.wasm = ${BYTES} bytes"
+          test "$BYTES" -le 52428800
+
+      - name: Upload WASM artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: safi-dsp-wasm
+          path: |
+            build-wasm/safi_dsp.mjs
+            build-wasm/safi_dsp.wasm
+          if-no-files-found: error
+
+  e2e:
+    name: e2e
+    needs: wasm
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "20"
+
+      - name: Download WASM artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: safi-dsp-wasm
+          path: build-wasm
+
+      - name: Stage engine in the extension
+        run: |
+          mkdir -p extension/engine
+          cp build-wasm/safi_dsp.mjs build-wasm/safi_dsp.wasm extension/engine/
+
+      - name: Install harness deps
+        working-directory: e2e
+        run: npm install --no-audit --no-fund
+
+      - name: Install Chromium and xvfb
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+          cd e2e && npx playwright install --with-deps chromium
+
+      - name: Run extension pipeline E2E
+        working-directory: e2e
+        run: xvfb-run -a node run.mjs
+
+  a11y:
+    name: a11y
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "20"
+
+      - name: Install harness deps
+        working-directory: e2e
+        run: npm install --no-audit --no-fund
+
+      - name: Install Chromium and xvfb
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+          cd e2e && npx playwright install --with-deps chromium
+
+      - name: Stage axe into the extension
+        run: cp e2e/node_modules/axe-core/axe.min.js extension/axe.min.js
+
+      - name: Run axe (WCAG 2 A/AA)
+        working-directory: e2e
+        run: xvfb-run -a node a11y.mjs
+
+      - name: Upload popup screenshot
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: popup-screenshot
+          path: |
+            e2e/popup.png
+            e2e/popup-ar.png
+            e2e/settings.png
+            e2e/settings-ar.png
+          if-no-files-found: error
+
+  soak:
+    name: soak
+    if: github.event_name == 'workflow_dispatch' && inputs.soak_minutes != '' && inputs.soak_minutes != '0'
+    needs: wasm
+    strategy:
+      fail-fast: true
+      max-parallel: 1
+      matrix:
+        part: [1, 2]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "20"
+
+      - name: Download WASM artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: safi-dsp-wasm
+          path: build-wasm
+
+      - name: Stage engine in the extension
+        run: |
+          mkdir -p extension/engine
+          cp build-wasm/safi_dsp.mjs build-wasm/safi_dsp.wasm extension/engine/
+
+      - name: Install harness deps
+        working-directory: e2e
+        run: npm install --no-audit --no-fund
+
+      - name: Install Chromium and xvfb
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+          cd e2e && npx playwright install --with-deps chromium
+
+      - name: Soak (part ${{ matrix.part }} of 2)
+        working-directory: e2e
+        run: |
+          TOTAL="${{ inputs.soak_minutes }}"
+          HALF=$((TOTAL / 2))
+          echo "soak part ${{ matrix.part }}: ${HALF} minutes (total ${TOTAL})"
+          SOAK_MINUTES="$HALF" xvfb-run -a node soak.mjs
+
+  fuzz:
+    name: fuzz
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build clang
+
+      - name: Configure (clang + ASan/UBSan + coverage)
+        run: >
+          cmake -S engine -B build-fuzz -G Ninja
+          -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_C_COMPILER=clang
+          -DCMAKE_CXX_COMPILER=clang++
+          -DSAFI_SANITIZE=ON
+          -DSAFI_BUILD_TESTS=OFF
+          -DSAFI_BUILD_BENCH=OFF
+          -DSAFI_BUILD_FUZZ=ON
+
+      - name: Build fuzzer
+        run: cmake --build build-fuzz --parallel
+
+      - name: Seed corpus
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import struct
+
+          corpus = pathlib.Path('corpus')
+          corpus.mkdir(exist_ok=True)
+          corpus.joinpath('seed_mono').write_bytes(
+              bytes([0, 0, 0, 128]) + struct.pack('<512f', *([0.1] * 512)))
+          corpus.joinpath('seed_stereo_qdsp').write_bytes(
+              bytes([1, 1, 1, 255]) + struct.pack('<1024f', *([0.0, 0.25] * 512)))
+          corpus.joinpath('seed_impulse').write_bytes(
+              bytes([1, 0, 1, 64]) + struct.pack('<256f', *([1.0] + [0.0] * 255)))
+          print(sorted(p.name for p in corpus.iterdir()))
+          PY
+
+      - name: Run libFuzzer (60s)
+        run: >
+          ./build-fuzz/safi_dsp_fuzz corpus
+          -max_total_time=60
+          -timeout=10
+          -rss_limit_mb=2048
+          -print_final_stats=1
+
+      - name: Upload crash artifacts
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: fuzz-crashes
+          path: |
+            crash-*
+            leak-*
+            timeout-*
+            oom-*
+          if-no-files-found: ignore
+
+  bench:
+    name: bench
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build g++
+
+      - name: Configure (Release)
+        run: >
+          cmake -S engine -B build-bench -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DSAFI_SANITIZE=OFF
+          -DSAFI_BUILD_TESTS=OFF
+
+      - name: Build
+        run: cmake --build build-bench --parallel
+
+      - name: RTF budget (T1)
+        run: |
+          mkdir -p dist
+          ./build-bench/safi_dsp_bench | tee dist/bench.json
+
+      - name: Upload bench report
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: bench
+          path: dist/bench.json
+          if-no-files-found: error
+
+  quality:
+    name: quality
+    needs: wasm
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "20"
+
+      - name: Install metrics dependencies
+        run: >-
+          python3 -m pip install --break-system-packages --disable-pip-version-check
+          "numpy>=2.0,<3" "matplotlib>=3.8,<4"
+
+      - name: Download WASM artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: safi-dsp-wasm
+          path: build-wasm
+
+      - name: Generate corpus (speech + music stems)
+        run: node ci/eval/corpus.mjs ci/eval/out
+
+      - name: Run shipped engine over the corpus
+        run: node ci/eval/separate.mjs build-wasm/safi_dsp.mjs ci/eval/out
+
+      - name: Objective metrics and no-regression gate
+        run: python3 ci/eval/metrics.py ci/eval/out ci/eval/baseline.json
+
+      - name: Upload quality report (WAV before/after + spectrograms + metrics)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: quality-report
+          path: |
+            ci/eval/out/metrics.json
+            ci/eval/out/corpus.json
+            ci/eval/out/**/mix.wav
+            ci/eval/out/**/wet.wav
+            ci/eval/out/**/spectrogram.png
+          if-no-files-found: warn
+
+  extension:
+    name: extension
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "20"
+
+      - name: Syntax check (ES modules)
+        run: |
+          for file in extension/*.js extension/shared/*.js; do
+            node --check "$file"
+          done
+
+      - name: Unit tests
+        run: node --test extension/tests/
+
+      - name: Static policy gate
+        run: python3 ci/check_extension.py
+
+  package:
+    name: package
+    needs: [wasm, extension]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Download WASM artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: safi-dsp-wasm
+          path: build-wasm
+
+      - name: Build extension zip
+        run: |
+          mkdir -p dist/stage
+          rm -rf dist/stage/safi-studio-extension
+          cp -r extension dist/stage/safi-studio-extension
+          mkdir -p dist/stage/safi-studio-extension/engine
+          cp build-wasm/safi_dsp.mjs build-wasm/safi_dsp.wasm \
+            dist/stage/safi-studio-extension/engine/
+          (cd dist/stage && zip -qr ../safi-studio-extension.zip safi-studio-extension)
+          (cd dist && sha256sum safi-studio-extension.zip \
+            > safi-studio-extension.zip.sha256)
+          ls -lh dist
+
+      - name: Upload extension package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: safi-studio-extension
+          path: |
+            dist/safi-studio-extension.zip
+            dist/safi-studio-extension.zip.sha256
+          if-no-files-found: error
+
+  release:
+    name: release
+    if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+    needs: [package, e2e]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download package
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: safi-studio-extension
+          path: dist
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh release create "$TAG" \
+            dist/safi-studio-extension.zip \
+            dist/safi-studio-extension.zip.sha256 \
+            --repo "$REPO" \
+            --title "Safi Studio $TAG" \
+            --notes $'v0.2.4 — إصلاح جذري لحذف الموسيقى: ماسك Wiener ضد خلفية الموسيقى بدل الماسك الضعيف (كتم ~10dB على المحتوى المركزي مقابل ~2.4dB قبل)، الكلام محفوظ داخل ±3dB، إزالة الـmakeup العام الذي كان يعيد رفع الموسيقى، وبوابة جودة تفرض الحدود فعلاً.\n\nالتركيب: فك ضغط الـzip → chrome://extensions → شغّل Developer mode → Load unpacked → اختار فولدر safi-studio-extension.\nمحلي بالكامل: بدون شبكة، بدون تيليمتري، fail-open دائم. محرك T1 Q-DSP.'
+
+  license:
+    name: license
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: License and model policy gate
+        run: python3 ci/check_licenses.py
+
+      - name: Generate SBOM
+        run: |
+          mkdir -p dist
+          python3 ci/sbom.py > dist/sbom.json
+
+      - name: Upload SBOM
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sbom
+          path: dist/sbom.json
+          if-no-files-found: error
