@@ -530,28 +530,3 @@ jobs:
           name: sbom
           path: dist/sbom.json
           if-no-files-found: error
-
-  license:
-    name: license
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-
-      - name: License and model policy gate
-        run: python3 ci/check_licenses.py
-
-      - name: Generate SBOM
-        run: |
-          mkdir -p dist
-          python3 ci/sbom.py > dist/sbom.json
-
-      - name: Upload SBOM
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: sbom
-          path: dist/sbom.json
-          if-no-files-found: error
