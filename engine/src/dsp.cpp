@@ -642,11 +642,11 @@ void process_hop(safi_dsp* dsp) {
       gt_mean, gt_q90, gt_fraction, c_mean, c_q90, h_mean,
       side_mean, low_ratio, vocal_band_ratio, presence, mid_rms, flux,
       centroid, flatness, mod_mean, gt_c_mean, gt_h_mean, c_h_mean};
-  float gate_z = vocal_mask::kGateBias;
-  for (int i = 0; i < vocal_mask::kGateFeatures; ++i) {
-    gate_z += ((gate_x[i] - vocal_mask::kGateMean[i]) /
-               vocal_mask::kGateStd[i]) *
-              vocal_mask::kGateWeights[i];
+  float gate_z = safi::vocal_mask::kGateBias;
+  for (int i = 0; i < safi::vocal_mask::kGateFeatures; ++i) {
+    gate_z += ((gate_x[i] - safi::vocal_mask::kGateMean[i]) /
+               safi::vocal_mask::kGateStd[i]) *
+              safi::vocal_mask::kGateWeights[i];
   }
   const float vocal_gate =
       1.0f / (1.0f + std::exp(-safi::clampf(gate_z, -30.0f, 30.0f)));
@@ -704,7 +704,7 @@ void process_hop(safi_dsp* dsp) {
       const float prom = safi::clampf(
           std::log((mag + 1e-7f) / (dsp->freq_median[k] + 1e-7f)), -3.0f,
           3.0f);
-      float x[vocal_mask::kFeatures];
+      float x[safi::vocal_mask::kFeatures];
       x[0] = gt;
       x[1] = c;
       x[2] = harm;
@@ -734,18 +734,18 @@ void process_hop(safi_dsp* dsp) {
       x[26] = logmag_rel * band;
       x[27] = safi::clampf(time_ratio, -3.0f, 3.0f) * band;
       x[28] = prom * band;
-      float hidden[vocal_mask::kHidden];
-      for (int hi = 0; hi < vocal_mask::kHidden; ++hi) {
-        float z = vocal_mask::kB1[hi];
-        for (int fi = 0; fi < vocal_mask::kFeatures; ++fi) {
-          z += ((x[fi] - vocal_mask::kMean[fi]) / vocal_mask::kStd[fi]) *
-               vocal_mask::kW1[fi * vocal_mask::kHidden + hi];
+      float hidden[safi::vocal_mask::kHidden];
+      for (int hi = 0; hi < safi::vocal_mask::kHidden; ++hi) {
+        float z = safi::vocal_mask::kB1[hi];
+        for (int fi = 0; fi < safi::vocal_mask::kFeatures; ++fi) {
+          z += ((x[fi] - safi::vocal_mask::kMean[fi]) / safi::vocal_mask::kStd[fi]) *
+               safi::vocal_mask::kW1[fi * safi::vocal_mask::kHidden + hi];
         }
         hidden[hi] = std::tanh(z);
       }
-      float z = vocal_mask::kB2;
-      for (int hi = 0; hi < vocal_mask::kHidden; ++hi) {
-        z += hidden[hi] * vocal_mask::kW2[hi];
+      float z = safi::vocal_mask::kB2;
+      for (int hi = 0; hi < safi::vocal_mask::kHidden; ++hi) {
+        z += hidden[hi] * safi::vocal_mask::kW2[hi];
       }
       const float p =
           1.0f / (1.0f + std::exp(-safi::clampf(z, -30.0f, 30.0f)));
