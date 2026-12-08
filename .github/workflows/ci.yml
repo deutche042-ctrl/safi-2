@@ -504,7 +504,7 @@ jobs:
             dist/safi-studio-extension.zip.sha256 \
             --repo "$REPO" \
             --title "Safi Studio $TAG" \
-            --notes $'v0.3.0 — Q-VOCAL: ماسك غناء مصغّر (MLP 29→16→1 + بوابة نشاط صوتي) فوق GTCRN، وتقييم على stems حقيقية CC0 و قرآن. النتائج على 17 حالة حقيقية: كتم موسيقى 14.5dB، انحراف كلام 2.08dB، ثقوب 0.134، 0 نقرات — البوابة الصلبة ناجحة. حماية أفضل للغناء الواسع، وكتم أقوى للنغمات الثابتة والـside المنخفض.\n\nالتركيب: فك ضغط الـzip → chrome://extensions → شغّل Developer mode → Load unpacked → اختار فولدر safi-studio-extension.\nمحلي بالكامل: بدون شبكة، بدون تيليمتري، fail-open دائم. محرك Q-DSP + GTCRN + Q-VOCAL.'
+            --notes "Safi Studio $TAG - Q-VOCAL local speech/music separation"
 
   license:
     name: license
