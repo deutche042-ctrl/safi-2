@@ -252,8 +252,13 @@ def render_spectrograms(cases, corpus_dir: Path):
             directory = corpus_dir / case["id"]
             mix, _ = read_wav(directory / "mix.wav")
             wet, _ = read_wav(directory / "wet.wav")
-            speech, _ = read_wav(directory / "speech.wav")
-            panels = [("dry (input)", mix), ("wet (engine)", wet), ("speech ref", speech)]
+            panels = [("dry (input)", mix), ("wet (engine)", wet)]
+            if case.get("has_speech", True) and (directory / "speech.wav").is_file():
+                speech, _ = read_wav(directory / "speech.wav")
+                panels.append(("speech ref", speech))
+            if case.get("has_music", True) and (directory / "music.wav").is_file():
+                music, _ = read_wav(directory / "music.wav")
+                panels.append(("music ref", music))
             fig, axes = plt.subplots(len(panels), 1, figsize=(9, 6), sharex=True)
             for axis, (title, data) in zip(axes, panels):
                 mono = data.mean(axis=1)

@@ -822,7 +822,16 @@ void process_hop(safi_dsp* dsp) {
     const float bs = dsp->bg_side[k];
     float side_target = 1.0f;
     if (preserve <= 0.0f) {
-      side_target = target * (0.15f + 0.85f * dsp->center_mask[k]);
+      /* Keep vocal width in the intelligibility band; hard-panned bass and
+         low-frequency music are strongly attenuated. */
+      float side_band = 1.0f;
+      if (hz < 500.0f) {
+        side_band = 0.25f;
+      } else if (hz > 8000.0f) {
+        side_band = 0.65f;
+      }
+      side_target =
+          target * (0.15f + 0.85f * dsp->center_mask[k]) * side_band;
     } else if (bs > safi::kEps) {
       const float gbs = gamma_side * bs;
       side_target =
