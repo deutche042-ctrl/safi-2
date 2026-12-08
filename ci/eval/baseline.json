@@ -1,16 +1,16 @@
 {
-  "schema": 1,
-  "note": "Baseline of the post-WP2 Q-DSP chain on the ci/eval corpus (engine main c324c35). The quality job fails when an aggregate metric regresses beyond ci/eval/targets.json -> tol. Regenerate by copying the quality-report metrics.json aggregate after an intentional change.",
+  "schema": 2,
+  "note": "Baseline of the real-audio Q-VOCAL + GTCRN chain on ci/eval/real (17 cases, -6 dB SNR mixtures). The quality job fails if SDR/SIR regress by more than the tolerance; regenerate by copying the quality-report metrics.json aggregate after an intentional, measured improvement.",
   "aggregate": {
-    "music_suppression_db": 2.415,
-    "speech_delta_db": -0.656,
-    "speech_abs_delta_db": 0.701,
-    "speech_delta_spread": 1.579,
-    "hf_delta_db": 1.462,
-    "holes": 0.0068,
-    "clicks_per_s": 0.1206,
-    "sdr_lite_db": 1.085,
-    "sir_lite_db": 2.749,
-    "sar_lite_db": 8.608
+    "music_suppression_db": 14.504,
+    "speech_delta_db": -2.077,
+    "speech_abs_delta_db": 2.077,
+    "speech_delta_spread": 5.162,
+    "hf_delta_db": -1.918,
+    "holes": 0.134,
+    "clicks_per_s": 0,
+    "sdr_lite_db": 0.829,
+    "sir_lite_db": 8.187,
+    "sar_lite_db": 2.75
   }
 }

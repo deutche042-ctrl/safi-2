@@ -504,7 +504,33 @@ jobs:
             dist/safi-studio-extension.zip.sha256 \
             --repo "$REPO" \
             --title "Safi Studio $TAG" \
-            --notes $'v0.2.4 — إصلاح جذري لحذف الموسيقى: ماسك Wiener ضد خلفية الموسيقى بدل الماسك الضعيف (كتم ~10dB على المحتوى المركزي مقابل ~2.4dB قبل)، الكلام محفوظ داخل ±3dB، إزالة الـmakeup العام الذي كان يعيد رفع الموسيقى، وبوابة جودة تفرض الحدود فعلاً.\n\nالتركيب: فك ضغط الـzip → chrome://extensions → شغّل Developer mode → Load unpacked → اختار فولدر safi-studio-extension.\nمحلي بالكامل: بدون شبكة، بدون تيليمتري، fail-open دائم. محرك T1 Q-DSP.'
+            --notes 
+
+  license:
+    name: license
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: License and model policy gate
+        run: python3 ci/check_licenses.py
+
+      - name: Generate SBOM
+        run: |
+          mkdir -p dist
+          python3 ci/sbom.py > dist/sbom.json
+
+      - name: Upload SBOM
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sbom
+          path: dist/sbom.json
+          if-no-files-found: error
+v0.3.0 — Q-VOCAL: ماسك غناء مصغّر (MLP 29→16→1 + بوابة نشاط صوتي) فوق GTCRN، وتقييم على stems حقيقية CC0 و قرآن. النتائج على 17 حالة حقيقية: كتم موسيقى 14.5dB، انحراف كلام 2.08dB، ثقوب 0.134، 0 نقرات — البوابة الصلبة ناجحة. حماية أفضل للغناء الواسع، وكتم أقوى للنغمات الثابتة والـside المنخفض.\n\nالتركيب: فك ضغط الـzip → chrome://extensions → شغّل Developer mode → Load unpacked → اختار فولدر safi-studio-extension.\nمحلي بالكامل: بدون شبكة، بدون تيليمتري، fail-open دائم. محرك Q-DSP + GTCRN + Q-VOCAL.'
 
   license:
     name: license

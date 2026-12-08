@@ -1,8 +1,8 @@
 # Safi-Studio — خطة المشروع الكاملة
 
-> **حالة المشروع:** P0 موقّع، وP1 قيد التنفيذ (repo + CI + FFT + اختبارات).
-> لا بناء ولا اختبار على جهازك؛ كل شيء على GitHub Actions.
-> الفولدر القديم `C:\Users\Mahmoud\Desktop\safi` لا يُمس.
+> **حالة المشروع:** المحرك يعمل حتى P5: Q-DSP + GTCRN + ماسك Q-VOCAL،
+> والإضافة MV3 مبنية ومختبرة على CI. لا بناء ولا اختبار على جهازك؛ كل شيء
+> على GitHub Actions. الفولدر القديم `C:\Users\Mahmoud\Desktop\safi` لا يُمس.
 
 ## المشروع في سطر
 
@@ -32,8 +32,8 @@ Chrome/Edge، بهدف **أعلى جودة ممكنة تحت سقف 500MB رام
 | [docs/03-constraints.md](docs/03-constraints.md) | سقف 500MB والقيود |
 | [docs/06-dsp-chain.md](docs/06-dsp-chain.md) | سلسلة Q-DSP |
 | [docs/07-quantization.md](docs/07-quantization.md) | ابتكار التكميم |
-| [docs/19-task-backlog.md](docs/19-task-backlog.md) | 150+ مهمة |
-| [docs/20-acceptance-gates.md](docs/20-acceptance-gates.md) | بوابات القبول |
+| [docs/13-evaluation.md](docs/13-evaluation.md) | تقييم الجودة على صوت حقيقي |
+| [ci/eval/README.md](ci/eval/README.md) | كوربوس CC0 وخط أنابيب القياس |
 
 ## هيكل الفولدر
 
@@ -44,7 +44,7 @@ Safi-Studio/
 ├─ LICENSE / NOTICE
 ├─ engine/           ← C++20 + KISS FFT + C ABI
 ├─ extension/        ← MV3 shell (P3)
-├─ models/           ← سجل الأوزان (فارغ الآن)
+├─ models/           ← سجل الأوزان الخارجية (فارغ؛ Q-VOCAL مدمج في الكود)
 ├─ ci/               ← license gate + SBOM
 ├─ docs/             ← الوثائق + ADRs
 ├─ .github/workflows/ci.yml
@@ -55,12 +55,12 @@ Safi-Studio/
 
 - **ممنوع محليًا.** `engine/` يُبنى ويُختبر فقط على GitHub Actions.
 - Jobs: `native` (ASan/UBSan + CTest)، `wasm` (Emscripten SIMD + Node smoke)،
-  `license` (رخص + SBOM).
+  `e2e`، `quality` (كوربوس حقيقي)، `license` (رخص + SBOM)، `package`، `eval`.
 - التفاصيل: [engine/README.md](engine/README.md) و[ci.yml](.github/workflows/ci.yml).
 
 ## خارج النطاق الآن
 
-- أي موديل/وزن (يبدأ في P4، وبعد فلتر 500MB و≥6.5/10).
+- أي أوزان خارجية غير permissive؛ Q-VOCAL مدمج ومدرَّب داخل المستودع.
 - Firefox وAndroid (لاحقًا، بعد Chrome/Edge).
 - النشر على المتجر (P5).
 - أي مورد يتجاوز 500MB.

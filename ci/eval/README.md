@@ -1,22 +1,68 @@
-# ci/eval — real quality evaluation
+# ci/eval — تقييم الجودة على صوت حقيقي
 
-Generated-on-CI corpus + objective metrics for the Q-DSP chain. See
-[docs/13-evaluation.md](../../docs/13-evaluation.md) for the full description.
+هذا المجلد هو بوابة الجودة الموضوعية للمحرك. كل القياسات تتم على **GitHub
+Actions فقط** (بدون بناء محلي)، والكوربوس نفسه محفوظ في `ci/eval/real/` حتى
+تكون النتائج قابلة لإعادة الإنتاج.
 
-Pipeline (runs in the `quality` job, no local build):
+## الكوربوس الحقيقي
 
-1. `node ci/eval/corpus.mjs ci/eval/out` — synthesize the corpus with ground-truth
-   speech/music stems (deterministic, license-clean).
-2. `node ci/eval/separate.mjs build-wasm/safi_dsp.mjs ci/eval/out` — run the
-   shipped WASM engine on every mixture, writing `wet.wav`.
-3. `python ci/eval/metrics.py ci/eval/out ci/eval/baseline.json` — compute band,
-   level, artifact and BSS-Eval-lite metrics; write `metrics.json` + spectrograms;
-   enforce the no-regression gate against the committed baseline.
+- **موسيقى وغناء**: مسارات ألبوم *Software-Entwicklungskit — Everything is
+  Free* المرخّص **CC0 1.0** (github.com/ichbinsoftware/everythingisfree).
+  نستخدم الـstems الأصلية (VOX LEAD / BGVOX / درامز / باس / سينث) ونبني منها
+  مزيجاً 12 ثانية عند **-6 dB SNR** (الموسيقى أعلى من الغناء).
+- **قرآن**: تلاوة عبد الباسط مرتل، البقرة 2:255، من everyayah.com (صوت قرآن
+  مجاني). تُستخدم لقياس الحفاظ على الكلام/التلاوة.
+- كل ملفات WAV هي 48kHz / 16-bit / stereo. لا يوجد أي محتوى تجاري محمي.
 
-Artifacts: `quality-report` (metrics.json, corpus.json, per-case `mix.wav`,
-`wet.wav`, `spectrogram.png`).
+الحالات:
 
-Music-preserve path: set `SAFI_MUSIC_PRESERVE=1` for step 2 to exercise the
-opt-in music-preservation path. The default gate intentionally still measures
-music suppression, so run the preserve report into a separate output directory
-and compare it manually against the default report.
+- `real_song_*` — غناء + موسيقى (5 أغانٍ حقيقية).
+- `real_music_*` — الموسيقى فقط (5 حالات).
+- `real_vocal_*` — الغناء فقط (5 حالات).
+- `real_quran` و`real_quran_music` — تلاوة فقط، وتلاوة فوق موسيقى حقيقية.
+- `edge_real_mono` و`edge_real_44k` — نسختان من أغنية حقيقية (مونو / 44.1k).
+
+## خط الأنابيب
+
+```bash
+node ci/eval/corpus.mjs ci/eval/out
+node ci/eval/separate.mjs build-wasm/safi_dsp.mjs ci/eval/out
+python3 ci/eval/metrics.py ci/eval/out ci/eval/baseline.json
+```
+
+- `corpus.mjs` ينسخ العينات الحقيقية ويضيف حالتي المونو و44.1k.
+- `separate.mjs` يشغّل نفس WASM الذي يُبنى في CI.
+- `metrics.py` يحسب كتم الموسيقى، إسقاط الكلام، الثقوب، النقرات، وBSS-Eval.
+- `ci/eval/dump-masks.mjs` أداة تشخيص فقط (تdump ماسك GTCRN/Q-VOCAL) ولا
+  تدخل في الامتداد.
+
+يوجد أيضاً workflow سريع `.github/workflows/eval.yml` يبني WASM ويشغّل
+الكوربوس الحقيقي ويحمّل `real-quality-report` بدون تشغيل باقي وظائف CI.
+
+## الموديل
+
+المحرك يستخدم GTCRN (MIT، 48K parameters) كمُقدِّم احتمال كلام، فوقه ماسك
+**Q-VOCAL** مصغّر (MLP 29→16→1 + بوابة نشاط صوتي 18→1). الموديل مدرَّب داخل
+المستودع على نفس الـstems المرخّصة CC0؛ لا يتم تحميل أي أوزان خارجية ولا
+يوجد أي remote code. حجم الأوزان أقل من 4KB وتكلفة الاستدلال صغيرة.
+
+**لماذا لا HTDemucs / Mel-Band-RoFormer / MDX؟** أوزانها المتاحة تعتمد على
+MUSDB18 (رخصة غير تجارية) و/أو تتجاوز ميزانية الذاكرة/الزمن في المتصفح.
+DeepFilterNet أوزانه غير محسومة الرخصة. لذلك الطريق الآمن هو GTCRN + ماسك
+مدرَّب محلياً على بيانات CC0، مع الحفاظ على fail-open.
+
+## البوابة
+
+`ci/eval/targets.json`:
+
+- **hard**: كتم موسيقى ≥ 12dB، |Δ كلام| ≤ 3dB، holes ≤ 0.15، clicks ≤ 2/s.
+- **goals**: كتم ≥ 18dB، |Δ كلام| ≤ 2.5dB، holes ≤ 0.08، clicks ≤ 1/s.
+
+`baseline.json` يُحدَّث فقط بعد تحسن مقصود، والبوابة تمنع أي تراجع في
+SDR/SIR بأكثر من 1dB.
+
+## حدود
+
+- الخمس أغانٍ كلها من ألبوم إلكتروني/صناعي صاخب، وليست مهرجانات عربية؛
+  النتائج مؤشر قوي لكنها ليست بديلاً عن اختبار ذوقي على مكتبة المستخدم.
+- التقييم موضوعي (proxy)؛ الحكم النهائي يحتاج A/B بشري.

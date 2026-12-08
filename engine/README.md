@@ -10,6 +10,9 @@
 ```
 include/safi_dsp.h    C ABI (create/destroy/reset/set_mode/set_strength/process)
 src/dsp.cpp           orchestration + Q-DSP chain + fail-open passthrough
+src/gtcrn.h/.cpp      streaming GTCRN speech enhancer (MIT, 48K params)
+src/gtcrn_weights.h   pinned GTCRN weights (MIT)
+src/vocal_mask.h      Q-VOCAL compact mask (MLP + frame gate, trained in-repo)
 src/kernels.h         median, center mask, side gain, HPSS, Wiener, flux, clip
 src/stft.h/.cpp       STFT/iSTFT 1024/256 + overlap-add
 src/fft_selftest.cpp  KISS FFT 1024 round-trip diagnostic
@@ -27,6 +30,16 @@ third_party/kissfft/  KISS FFT 131.1.0 (BSD-3-Clause، pinned)
 - Ducking آمن (0.18 بعد 400ms بدون صوت) + soft limiter (0.89) + dry/wet.
 - لا تخصيص ذاكرة في `process()`؛ `reset()` يمسح كل الحالة.
 - Q-DSP يحل محل passthrough فقط في `SAFI_MODE_QDSP`؛ أي وضع آخر يظل bit-exact.
+
+## P5 — الفصل الصوتي
+
+- GTCRN (MIT) يعمل على STFT 16kHz/512/hop256، ويُنتج ماسك كلام يُعاد
+  تحويله إلى شبكة 48kHz.
+- فوقه Q-VOCAL: MLP 29→16→1 + بوابة نشاط صوتي 18→1، أوزان أقل من 4KB،
+  مدرَّبة داخل المستودع على stems مرخّصة CC0. لا أوزان خارجية.
+- الإطارات الموسيقية المؤكدة (gate < 0.30) تتبع GTCRN بقوة؛ إطارات الغناء
+  تحمي الطاقة التوافقية بأرضية vocal_gate² حتى لا يُكتم الغناء الواسع.
+- التقييم على صوت حقيقي في `ci/eval/real` و`.github/workflows/eval.yml`.
 
 ## أوامر CI
 
