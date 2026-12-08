@@ -86,6 +86,9 @@ struct safi_dsp {
   float* scratch_bg = nullptr;
   float* mask_side = nullptr;
 
+  /* Debug/eval only: GTCRN mask interpolated to the 48 kHz grid. */
+  float* debug_gtcrn48 = nullptr;
+
   int32_t profile = SAFI_PROFILE_BALANCED;
   float mod_weight = 0.35f;
   float gate_floor = 0.22f;
@@ -185,6 +188,7 @@ void release(safi_dsp* dsp) {
   free_floats(dsp->bg_side);
   free_floats(dsp->scratch_bg);
   free_floats(dsp->mask_side);
+  free_floats(dsp->debug_gtcrn48);
   free_floats(dsp->gtcrn_win);
   free_floats(dsp->gtcrn_ring);
   free_floats(dsp->gtcrn_mask);
@@ -221,6 +225,8 @@ void reset_state(safi_dsp* dsp) {
   std::memset(dsp->bg_mid, 0, static_cast<size_t>(safi::kBins) * sizeof(float));
   std::memset(dsp->bg_side, 0, static_cast<size_t>(safi::kBins) * sizeof(float));
   std::memset(dsp->mask_side, 0, static_cast<size_t>(safi::kBins) * sizeof(float));
+  std::memset(dsp->debug_gtcrn48, 0,
+              static_cast<size_t>(safi::kBins) * sizeof(float));
   dsp->bg_pos = safi::kBgLen - 1;
   dsp->bg_count = 0;
   dsp->bg_hop = 0;
@@ -559,6 +565,7 @@ void process_hop(safi_dsp* dsp) {
       } else if (dsp->profile == SAFI_PROFILE_STRONG_MUSIC) {
         target *= 0.92f;
       }
+      dsp->debug_gtcrn48[k] = target;
       if (channels == 2) {
         const float ml = dsp->mag_l[k];
         const float mr = dsp->mag_r[k];
@@ -837,6 +844,7 @@ safi_dsp_t* safi_dsp_create(int32_t sample_rate, int32_t channels) {
   dsp->bg_side = alloc_floats(safi::kBins);
   dsp->scratch_bg = alloc_floats(safi::kBgLen);
   dsp->mask_side = alloc_floats(safi::kBins);
+  dsp->debug_gtcrn48 = alloc_floats(safi::kBins);
 
   if (dsp->in_hop == nullptr || dsp->raw_hop == nullptr ||
       dsp->raw_hist == nullptr || dsp->out_queue == nullptr ||
@@ -850,7 +858,8 @@ safi_dsp_t* safi_dsp_create(int32_t sample_rate, int32_t channels) {
       dsp->mag_side == nullptr ||
       dsp->bg_ring_mid == nullptr || dsp->bg_ring_side == nullptr ||
       dsp->bg_mid == nullptr || dsp->bg_side == nullptr ||
-      dsp->scratch_bg == nullptr || dsp->mask_side == nullptr) {
+      dsp->scratch_bg == nullptr || dsp->mask_side == nullptr ||
+      dsp->debug_gtcrn48 == nullptr) {
     release(dsp);
     return nullptr;
   }
@@ -981,6 +990,20 @@ float safi_dsp_debug_music(const safi_dsp_t* dsp) {
 
 float safi_dsp_debug_out_rms(const safi_dsp_t* dsp) {
   return dsp == nullptr ? 0.0f : dsp->debug_out_rms;
+}
+
+void safi_dsp_debug_copy_masks(const safi_dsp_t* dsp, float* mid, float* side,
+                               float* gtcrn48, int32_t count) {
+  if (dsp == nullptr || mid == nullptr || side == nullptr ||
+      gtcrn48 == nullptr || count <= 0) {
+    return;
+  }
+  const int32_t n = count > safi::kBins ? safi::kBins : count;
+  for (int32_t k = 0; k < n; ++k) {
+    mid[k] = dsp->mask_smooth[k];
+    side[k] = dsp->mask_side[k];
+    gtcrn48[k] = dsp->debug_gtcrn48[k];
+  }
 }
 
 }  // extern "C"

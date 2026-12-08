@@ -156,8 +156,14 @@ def analyse(case_dir: Path):
     meta = json.loads((case_dir / "meta.json").read_text(encoding="utf-8"))
     mix, sr = read_wav(case_dir / "mix.wav")
     wet, _ = read_wav(case_dir / "wet.wav")
-    speech, _ = read_wav(case_dir / "speech.wav")
-    music, _ = read_wav(case_dir / "music.wav")
+    if meta["hasSpeech"]:
+        speech, _ = read_wav(case_dir / "speech.wav")
+    else:
+        speech = np.zeros_like(mix)
+    if meta["hasMusic"]:
+        music, _ = read_wav(case_dir / "music.wav")
+    else:
+        music = np.zeros_like(mix)
 
     start = int(WARMUP_S * sr)
     end = min(len(mix), len(wet)) - LATENCY
@@ -176,6 +182,7 @@ def analyse(case_dir: Path):
         "sampleRate": sr,
         "channels": meta["channels"],
         "seconds": round(seconds, 3),
+        "snrDb": meta.get("snrDb"),
     }
 
     if meta["hasMusic"]:

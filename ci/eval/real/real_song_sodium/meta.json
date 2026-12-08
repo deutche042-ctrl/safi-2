@@ -1,0 +1,12 @@
+{
+  "id": "real_song_sodium",
+  "category": "mixed",
+  "hasSpeech": true,
+  "hasMusic": true,
+  "channels": 2,
+  "sampleRate": 48000,
+  "seconds": 12,
+  "snrDb": -6,
+  "source": "Software-Entwicklungskit - Everything is Free (sodium) stems, CC0-1.0",
+  "license": "CC0-1.0"
+}

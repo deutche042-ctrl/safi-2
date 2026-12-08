@@ -1,0 +1,12 @@
+{
+  "id": "real_quran_music",
+  "category": "mixed",
+  "hasSpeech": true,
+  "hasMusic": true,
+  "channels": 2,
+  "sampleRate": 48000,
+  "seconds": 12,
+  "snrDb": -6,
+  "source": "Quran 2:255 + Everything is Free (Lithium instrumental), CC0-1.0/free",
+  "license": "CC0-1.0"
+}

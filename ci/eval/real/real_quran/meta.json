@@ -1,0 +1,12 @@
+{
+  "id": "real_quran",
+  "category": "speech-only",
+  "hasSpeech": true,
+  "hasMusic": false,
+  "channels": 2,
+  "sampleRate": 48000,
+  "seconds": 12,
+  "snrDb": null,
+  "source": "Abdul Basit Murattal, Al-Baqarah 2:255, everyayah.com (free Quran audio)",
+  "license": "CC0-1.0"
+}

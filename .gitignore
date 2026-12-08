@@ -15,6 +15,12 @@ emsdk/
 .emsdk/
 node_modules/
 
+# Local eval scratch
+ci/eval/out-*/
+ci/eval/vocal-test/
+__pycache__/
+*.pyc
+
 # Editors / OS
 .DS_Store
 Thumbs.db

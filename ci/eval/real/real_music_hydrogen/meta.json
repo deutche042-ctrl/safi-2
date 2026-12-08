@@ -1,0 +1,12 @@
+{
+  "id": "real_music_hydrogen",
+  "category": "music-only",
+  "hasSpeech": false,
+  "hasMusic": true,
+  "channels": 2,
+  "sampleRate": 48000,
+  "seconds": 12,
+  "snrDb": null,
+  "source": "Software-Entwicklungskit - Everything is Free (hydrogen instrumental), CC0-1.0",
+  "license": "CC0-1.0"
+}

@@ -1,0 +1,88 @@
+name: eval
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "engine/**"
+      - "ci/eval/**"
+      - ".github/workflows/eval.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eval-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  EM_VERSION: "5.0.1"
+
+jobs:
+  real-quality:
+    name: real-quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Setup Emscripten
+        uses: emscripten-core/setup-emsdk@667eb33f24e84e7f362c16d8d7fff0629a73e15e
+        with:
+          version: ${{ env.EM_VERSION }}
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "20"
+
+      - name: Configure
+        run: >
+          emcmake cmake -S engine -B build-wasm -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DSAFI_WERROR=ON
+
+      - name: Build WASM
+        run: cmake --build build-wasm --parallel
+
+      - name: wasm-opt -O3
+        run: |
+          WASM_OPT="${EMSDK:-$HOME/emsdk}/upstream/bin/wasm-opt"
+          if [ ! -x "$WASM_OPT" ]; then WASM_OPT="$(command -v wasm-opt)"; fi
+          "$WASM_OPT" --all-features -O3 build-wasm/safi_dsp.wasm -o build-wasm/safi_dsp.opt.wasm
+          mv build-wasm/safi_dsp.opt.wasm build-wasm/safi_dsp.wasm
+
+      - name: Install metrics dependency
+        run: python3 -m pip install --break-system-packages --disable-pip-version-check "numpy>=2.0,<3"
+
+      - name: Materialise the real corpus
+        run: node ci/eval/corpus.mjs ci/eval/out
+
+      - name: Run shipped engine over real music/voice
+        run: node ci/eval/separate.mjs build-wasm/safi_dsp.mjs ci/eval/out
+
+      - name: Dump diagnostic masks
+        run: node ci/eval/dump-masks.mjs build-wasm/safi_dsp.mjs ci/eval/out real_song
+
+      - name: Objective metrics (reports, does not fail while tuning)
+        run: python3 ci/eval/metrics.py ci/eval/out ci/eval/baseline.json || true
+
+      - name: Upload real-quality report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: real-quality-report
+          path: |
+            ci/eval/out/metrics.json
+            ci/eval/out/corpus.json
+            ci/eval/out/real_song_*/masks.bin
+            ci/eval/out/real_song_*/masks.json
+            ci/eval/out/real_song_hydrogen/wet.wav
+            ci/eval/out/real_song_lithium/wet.wav
+            ci/eval/out/real_quran/wet.wav
+            ci/eval/out/**/spectrogram.png
+          if-no-files-found: warn
