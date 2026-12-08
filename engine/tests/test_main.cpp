@@ -771,11 +771,12 @@ void test_band_separation() {
   std::printf("     bands: tone 440 %.4f -> %.4f, tone 880 %.4f -> %.4f\n",
               in440, out440, in880, out880);
 
-  /* Pure stationary tones are music, not speech. The old contrast check
-     assumed 440Hz was a voice; the neural core now deliberately treats
-     stationary tonal content as music. Real speech preservation is covered
-     by the ci/eval/real corpus (real vocal stems + Quran). */
-  check(out440 < 0.25f * in440, "tonal 440Hz is suppressed by neural core");
+  /* A gated 440 Hz tone is voice-like (the gate sees modulation), while the
+     stationary 880 Hz tone is music. The stationary-tone test elsewhere still
+     requires suppression; here we require the voice-like component to survive
+     and the music bed to be attenuated. Real speech preservation is covered by
+     the ci/eval/real corpus (real vocal stems + Quran). */
+  check(out440 > 0.30f * in440, "gated voice-like tone is preserved");
   check(out880 < 0.6f * in880, "co-present center music band is attenuated");
 }
 
