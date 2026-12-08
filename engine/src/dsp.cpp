@@ -747,8 +747,15 @@ void process_hop(safi_dsp* dsp) {
       }
       const float p =
           1.0f / (1.0f + std::exp(-safi::clampf(z, -30.0f, 30.0f)));
-      const float expo = 0.70f * (1.0f - vocal_gate);
+      const float expo = 0.85f * (1.0f - vocal_gate);
       target = p * std::pow(std::fmax(gt, 1e-4f), expo);
+      /* Voice-protection floor: wide/uncentered singing (e.g. ad-libs) can
+         have a low center mask, so protect harmonic vocal-band energy whenever
+         the frame gate says a voice is present. Music-only hops have a low
+         gate and are unaffected. */
+      const float vocal_floor =
+          1.25f * vocal_gate * (0.30f + 0.70f * harm) * band;
+      target = std::fmax(target, vocal_floor);
       target = safi::clampf(target, 0.002f, 0.98f);
     } else {
       if (b > safi::kEps) {
