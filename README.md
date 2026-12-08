@@ -58,6 +58,15 @@ Safi-Studio/
   `e2e`، `quality` (كوربوس حقيقي)، `license` (رخص + SBOM)، `package`، `eval`.
 - التفاصيل: [engine/README.md](engine/README.md) و[ci.yml](.github/workflows/ci.yml).
 
+## المساهمون وأدوات التطوير
+
+- **OpenCode** — تنفيذ المحرك، CI، والتقييم.
+- **Claude Code** — مساعدة/مراجعة أثناء التطوير.
+- **Z Code** — مساعدة أثناء التطوير.
+
+> المستودع خاص. عينات `eval/local-audio/` للاختبار المحلي فقط، وليست تحت
+> رخصة Apache-2.0، ولا تُشحن داخل الإضافة.
+
 ## خارج النطاق الآن
 
 - أي أوزان خارجية غير permissive؛ Q-VOCAL مدمج ومدرَّب داخل المستودع.
