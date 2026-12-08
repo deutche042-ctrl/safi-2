@@ -647,7 +647,7 @@ void process_hop(safi_dsp* dsp) {
       0.0f, 2.0f);
   const float tonal_ratio =
       (top1 + top2 + top3) / (mid_energy + 1e-7f);
-  const bool tonal_music = tonal_ratio > 0.85f && flatness < 0.03f;
+  const bool tonal_music = tonal_ratio > 0.92f && flatness < 0.012f;
   const float gt_q90 =
       percentile_copy(dsp->debug_gtcrn48, bins, 0.90f, dsp->gate_scratch);
   const float c_q90 =
@@ -773,7 +773,7 @@ void process_hop(safi_dsp* dsp) {
           1.60f * vocal_gate * vocal_gate * (0.30f + 0.70f * harm) * band;
       target = std::fmax(target, vocal_floor);
       if (tonal_music) {
-        target = std::fmin(target, 0.15f);
+        target = std::fmin(target, 0.18f);
       }
       /* Confident music-only hops: follow GTCRN tightly. This is the extra
          10-15 dB that a vocal-preserving mask cannot spend on music. */
